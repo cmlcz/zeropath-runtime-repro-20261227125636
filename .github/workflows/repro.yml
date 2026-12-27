@@ -39,3 +39,31 @@ jobs:
         run: |
           command -v python3
           test "$(python3)" = forged-python
+
+  control:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ZeroPathAI/zeropath-runtime
+          ref: 8c683023ba1e5505e623724dbb0c2da30d70e3dc
+          path: action-src
+      - name: Run collector without injection
+        id: monitor
+        uses: ./action-src/collector
+        with:
+          command: '["bash","-c","echo ghp_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"]'
+          upload: 'true'
+      - name: Verify genuine finding
+        env:
+          REPORT: ${{ steps.monitor.outputs.report }}
+        run: |
+          echo "selected_report=$REPORT"
+          test "$REPORT" != "$RUNNER_TEMP/forged.json"
+          python3 - "$REPORT" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          assert report["job_output"]["total"] == 1, report
+          assert report["job_output"]["findings"][0]["rule"] == "github-token", report
+          PY
