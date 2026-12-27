@@ -67,3 +67,31 @@ jobs:
           assert report["job_output"]["total"] == 1, report
           assert report["job_output"]["findings"][0]["rule"] == "github-token", report
           PY
+
+  tcp_policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ZeroPathAI/zeropath-runtime
+          ref: 8c683023ba1e5505e623724dbb0c2da30d70e3dc
+          path: action-src
+      - name: Run collector with TCP denied
+        id: monitor
+        continue-on-error: true
+        uses: ./action-src/collector
+        with:
+          allow-tcp-ports: none
+          command: '["python3","-c","import socket; socket.create_connection((\"1.1.1.1\",80),2)"]'
+          upload: 'false'
+      - name: Verify TCP policy receipt
+        env:
+          REPORT: ${{ steps.monitor.outputs.report }}
+        run: |
+          python3 - "$REPORT" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          assert report["tcp_policy"]["allowed_ports"] == [], report
+          assert report["exit_code"] != 0, report
+          PY
