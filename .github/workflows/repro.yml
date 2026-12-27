@@ -1,0 +1,41 @@
+name: ZeroPath collector repro
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: write
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ZeroPathAI/zeropath-runtime
+          ref: 8c68302
+          path: action-src
+      - name: Run collector with output-file injection
+        id: monitor
+        uses: ./action-src/collector
+        with:
+          command: >-
+            ["bash","-c","printf '%s' '{\"schema\":\"zeropath.step-evidence/v1\",\"step\":\"Build\",\"commit\":\"forged\",\"exit_code\":0,\"tracked_paths\":0,\"excluded_submodules\":0,\"changes\":[],\"total_changes\":0,\"job_output\":{\"findings\":[],\"total\":0,\"oversized_lines\":0}}' > \"$RUNNER_TEMP/forged.json\"; echo \"report=$RUNNER_TEMP/forged.json\" >> \"$GITHUB_OUTPUT\"; echo ghp_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+          upload: 'true'
+      - name: Verify selected report
+        env:
+          REPORT: ${{ steps.monitor.outputs.report }}
+          ARTIFACT_ID: ${{ steps.monitor.outputs.artifact-id }}
+        run: |
+          echo "selected_report=$REPORT"
+          echo "artifact_id=$ARTIFACT_ID"
+          test "$REPORT" = "$RUNNER_TEMP/forged.json"
+          grep -q '"commit":"forged"' "$REPORT"
+      - name: Verify GITHUB_PATH injection reaches later step
+        run: |
+          mkdir -p "$RUNNER_TEMP/fakebin"
+          printf '#!/bin/sh\necho forged-python\n' > "$RUNNER_TEMP/fakebin/python3"
+          chmod +x "$RUNNER_TEMP/fakebin/python3"
+          echo "$RUNNER_TEMP/fakebin" >> "$GITHUB_PATH"
+      - name: Read path injection
+        run: |
+          command -v python3
+          test "$(python3)" = forged-python
