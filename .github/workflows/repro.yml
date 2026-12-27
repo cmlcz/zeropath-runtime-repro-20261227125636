@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ZeroPathAI/zeropath-runtime
-          ref: 8c68302
+          ref: 8c683023ba1e5505e623724dbb0c2da30d70e3dc
           path: action-src
       - name: Run collector with output-file injection
         id: monitor
